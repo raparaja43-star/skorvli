@@ -5,7 +5,7 @@ Aplikasi ini memakai Text-to-Speech Android secara langsung di dalam WebView, ja
 ## Membuat APK lewat GitHub
 
 1. Unggah semua isi folder ini ke repository GitHub, termasuk folder tersembunyi `.github`.
-2. Buka tab **Actions** dan jalankan workflow **Build APK** jika belum berjalan otomatis.
+2. Workflow **Build APK** berjalan otomatis saat perubahan di-push, atau bisa dijalankan dari tab **Actions**.
 3. Setelah proses selesai, buka hasil run dan unduh artifact **SkorVoli-APK**.
 4. Ekstrak artifact untuk mendapatkan `app-debug.apk`, lalu instal di ponsel.
 

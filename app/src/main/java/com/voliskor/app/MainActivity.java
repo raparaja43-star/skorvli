@@ -14,6 +14,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.Locale;
@@ -110,9 +111,13 @@ public class MainActivity extends Activity {
             Set<Voice> available = tts.getVoices();
             if (available == null) return result.toString();
             for (Voice voice : available) {
-                result.put(new JSONObject()
-                        .put("name", voice.getName())
-                        .put("lang", voice.getLocale().toLanguageTag()));
+                try {
+                    result.put(new JSONObject()
+                            .put("name", voice.getName())
+                            .put("lang", voice.getLocale().toLanguageTag()));
+                } catch (JSONException e) {
+                    throw new IllegalStateException("Unable to serialize TTS voice", e);
+                }
             }
             return result.toString();
         }
