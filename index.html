@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0f172a">
+  <title>Skor Voli</title>
+  <script src="bridge.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 20px; background: #0f172a; color: #f8fafc; display: flex; justify-content: center; }
+    .container { width: 100%; max-width: 900px; background: #1e293b; padding: 24px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,.4); }
+    h1 { margin-top: 0; font-size: 1.5rem; color: #38bdf8; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(200px,1fr)); gap: 12px; background: #0f172a; padding: 16px; border-radius: 12px; margin-bottom: 20px; }
+    label { display: flex; flex-direction: column; font-size: .85rem; gap: 6px; color: #cbd5e1; }
+    select, input[type=range] { padding: 6px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #fff; }
+    .scoreboard { display: flex; justify-content: space-around; align-items: center; background: #0f172a; padding: 20px; border-radius: 12px; margin-bottom: 20px; text-align: center; gap: 16px; }
+    .team-box { flex: 1; }
+    .score-num { font-size: 3.5rem; font-weight: 800; color: #facc15; margin: 8px 0; }
+    .btn { padding: 10px 14px; border: 0; border-radius: 8px; font-weight: 600; cursor: pointer; background: #334155; color: #f8fafc; transition: transform .1s,background .2s; }
+    .btn:hover { background: #475569; }
+    .btn:active { transform: scale(.96); }
+    .btn-primary { background: #0284c7; }
+    .btn-primary:hover { background: #0369a1; }
+    .btn-accent { background: #eab308; color: #0f172a; }
+    .btn-accent:hover { background: #ca8a04; }
+    .btn-danger { background: #dc2626; }
+    .section-title { font-size: 1rem; margin: 18px 0 10px; color: #94a3b8; }
+    .grid-scores { display: grid; grid-template-columns: repeat(auto-fill,minmax(110px,1fr)); gap: 8px; }
+    .special-calls { display: flex; flex-wrap: wrap; gap: 10px; }
+    .status-bar { margin-top: 16px; padding: 10px 14px; background: #0f172a; border-left: 4px solid #38bdf8; border-radius: 6px; font-size: .9rem; color: #e2e8f0; }
+    @media (max-width: 520px) { body { padding: 12px; } .container { padding: 16px; } .scoreboard { padding: 14px 8px; gap: 6px; } .score-num { font-size: 2.7rem; } .btn { padding: 9px 10px; } }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>🔊 Pengumuman Suara Skor Voli</h1>
+    <div class="controls">
+      <label>Pilih Suara (TTS): <select id="voiceSelect"></select></label>
+      <label>Kecepatan Bicara (<span id="rateVal">1.0</span>): <input type="range" id="rate" min="0.7" max="1.4" step="0.05" value="1.0"></label>
+      <label>Nada / Pitch (<span id="pitchVal">1.0</span>): <input type="range" id="pitch" min="0.7" max="1.4" step="0.05" value="1.0"></label>
+    </div>
+    <div class="scoreboard">
+      <div class="team-box"><div>TIM A</div><div class="score-num" id="scoreA">0</div><button class="btn btn-primary" onclick="tambahSkor('A')">+1 Skor Tim A</button></div>
+      <button class="btn btn-danger" onclick="resetSkor()">Reset</button>
+      <div class="team-box"><div>TIM B</div><div class="score-num" id="scoreB">0</div><button class="btn btn-primary" onclick="tambahSkor('B')">+1 Skor Tim B</button></div>
+    </div>
+    <div class="section-title">Panggilan Khusus Pertandingan</div>
+    <div class="special-calls">
+      <button class="btn btn-accent" onclick="ucapkan('Last one.')">Last One</button>
+      <button class="btn btn-accent" onclick="ucapkan('Just point.')">Just Poin</button>
+      <button class="btn btn-accent" onclick="ucapkan('Game point.')">Game Poin</button>
+      <button class="btn" onclick="putarSemuaBerurutan()">▶ Putar Semua (1–25 + Khusus)</button>
+      <button class="btn btn-danger" onclick="hentikanSuara()">⏹ Stop</button>
+    </div>
+    <div class="section-title">Naskah Skor (1 – 25)</div>
+    <div class="grid-scores" id="scoreButtons"></div>
+    <div class="status-bar" id="statusText" role="status" aria-live="polite">Status: Siap membacakan skor.</div>
+  </main>
+  <script>
+    const naskahAngka = {
+      1:"Satu",2:"Dua",3:"Tiga",4:"Empat",5:"Lima",6:"Enam",7:"Tujuh",8:"Delapan",9:"Sembilan",10:"Sepuluh",
+      11:"Sebelas",12:"Dua belas",13:"Tiga belas",14:"Empat belas",15:"Lima belas",16:"Enam belas",17:"Tujuh belas",
+      18:"Delapan belas",19:"Sembilan belas",20:"Dua puluh",21:"Dua puluh satu",22:"Dua puluh dua",
+      23:"Dua puluh tiga",24:"Dua puluh empat",25:"Dua puluh lima"
+    };
+    const voiceSelect = document.getElementById("voiceSelect");
+    const rateInput = document.getElementById("rate");
+    const pitchInput = document.getElementById("pitch");
+    const statusText = document.getElementById("statusText");
+    let voices = [];
+    let skorA = 0;
+    let skorB = 0;
+    let pendingUtterances = 0;
+
+    function muatSuara() {
+      voices = SkorTTS.getVoices();
+      const previousVoice = voiceSelect.value;
+      voiceSelect.replaceChildren();
+      voices.forEach((voice, index) => {
+        const option = document.createElement("option");
+        option.value = index;
+        option.textContent = `${voice.name} (${voice.lang})`;
+        if (voice.lang.toLowerCase().includes("id")) option.selected = true;
+        voiceSelect.appendChild(option);
+      });
+      if (previousVoice && voices[previousVoice]) voiceSelect.value = previousVoice;
+      if (!voices.length) {
+        const option = document.createElement("option");
+        option.textContent = "Suara bawaan perangkat";
+        voiceSelect.appendChild(option);
+      }
+    }
+
+    window.addEventListener("skor-voices-changed", muatSuara);
+    window.addEventListener("skor-tts-unavailable", () => {
+      statusText.textContent = "TTS tidak tersedia. Periksa Speech Services di pengaturan perangkat.";
+    });
+    if (!SkorTTS.isNative) muatSuara();
+    else setTimeout(muatSuara, 700);
+    if (!SkorTTS.isNative) window.speechSynthesis.addEventListener("voiceschanged", muatSuara);
+
+    rateInput.oninput = () => document.getElementById("rateVal").textContent = rateInput.value;
+    pitchInput.oninput = () => document.getElementById("pitchVal").textContent = pitchInput.value;
+
+    function ucapkan(teks, antre = false) {
+      if (!antre) {
+        SkorTTS.cancel();
+        pendingUtterances = 0;
+      }
+      pendingUtterances++;
+      const selectedVoice = voices[voiceSelect.value];
+      SkorTTS.speak(teks, selectedVoice, "id-ID", parseFloat(rateInput.value),
+        parseFloat(pitchInput.value), {
+          onStart: () => { statusText.textContent = `Membacakan: "${teks}"`; },
+          onEnd: () => {
+            pendingUtterances = Math.max(0, pendingUtterances - 1);
+            if (pendingUtterances === 0) statusText.textContent = "Status: Selesai.";
+          },
+          onError: () => {
+            pendingUtterances = Math.max(0, pendingUtterances - 1);
+            if (pendingUtterances === 0) {
+              statusText.textContent = "TTS gagal. Periksa mesin dan suara Bahasa Indonesia di pengaturan perangkat.";
+            }
+          }
+        });
+    }
+
+    function hentikanSuara() {
+      SkorTTS.cancel();
+      pendingUtterances = 0;
+      statusText.textContent = "Status: Dihentikan.";
+    }
+
+    const scoreButtonsContainer = document.getElementById("scoreButtons");
+    for (let i = 1; i <= 25; i++) {
+      const btn = document.createElement("button");
+      btn.className = "btn";
+      btn.textContent = `${i} - ${naskahAngka[i]}`;
+      btn.onclick = () => ucapkan(naskahAngka[i]);
+      scoreButtonsContainer.appendChild(btn);
+    }
+
+    function tambahSkor(tim) {
+      if (tim === "A") skorA++;
+      if (tim === "B") skorB++;
+      document.getElementById("scoreA").textContent = skorA;
+      document.getElementById("scoreB").textContent = skorB;
+      const skorAktif = tim === "A" ? skorA : skorB;
+      const skorLawan = tim === "A" ? skorB : skorA;
+      let kalimat = naskahAngka[skorAktif] || skorAktif.toString();
+      if (skorAktif === 24 && skorLawan === 24) kalimat += ". Just point!";
+      else if (skorAktif === 24 && skorLawan < 24) kalimat += ". Last one! Game point!";
+      else if (skorAktif >= 24 && skorAktif - skorLawan === 1) kalimat += ". Game point!";
+      ucapkan(kalimat);
+    }
+
+    function resetSkor() {
+      skorA = 0;
+      skorB = 0;
+      document.getElementById("scoreA").textContent = 0;
+      document.getElementById("scoreB").textContent = 0;
+      hentikanSuara();
+    }
+
+    function putarSemuaBerurutan() {
+      hentikanSuara();
+      for (let i = 1; i <= 25; i++) ucapkan(naskahAngka[i], true);
+      ucapkan("Last one.", true);
+      ucapkan("Just point.", true);
+      ucapkan("Game point.", true);
+    }
+  </script>
+</body>
+</html>
